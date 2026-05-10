@@ -71,10 +71,95 @@
             background-color: #f8f9fa;
         }
 
+        .image-cell {
+            background-color: #fcfcfd;
+            width: 25%;
+            min-width: 170px;
+            vertical-align: top;
+        }
+
+        .image-drop-zone {
+            border: 2px dashed #d0d7de;
+            border-radius: 8px;
+            padding: 12px;
+            min-height: 140px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            background-color: #ffffff;
+            cursor: pointer;
+            transition: background-color 0.3s, border-color 0.3s;
+            text-align: center;
+        }
+
+        .image-drop-zone.dragover {
+            background-color: #e8f5ff;
+            border-color: #3498db;
+        }
+
+        .image-drop-zone p {
+            margin: 0;
+            color: #7f8c8d;
+            font-size: 13px;
+            line-height: 1.4;
+            transition: opacity 0.3s ease;
+        }
+
+        .image-drop-zone p.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .image-preview {
+            max-width: 100%;
+            max-height: 130px;
+            border-radius: 8px;
+            object-fit: contain;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
+        }
+
+        .image-remove-btn {
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 10px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background-color 0.2s;
+        }
+
+        .image-remove-btn:hover {
+            background-color: #c0392b;
+        }
+
+        .payment-status {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .payment-success {
+            background-color: #e8f6f3;
+            border-right: 4px solid #27ae60;
+            color: #27ae60;
+        }
+
+        .payment-failed {
+            background-color: #ffebee;
+            border-right: 4px solid #e74c3c;
+            color: #e74c3c;
+        }
+
         .result-cell {
             background-color: #f0f7ff;
             font-weight: bold;
-            width: 35%;
+            width: 30%;
             min-width: 120px;
         }
 
@@ -580,6 +665,7 @@
 
 
     </style>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 </head>
 
 <body>
@@ -618,8 +704,9 @@
             <table class="calculation-table" id="calculation-table">
                 <thead>
                     <tr>
-                        <th width="35%">نتيجة الفحص</th>
-                        <th width="65%">النص المدخل</th>
+                        <th width="30%">نتيجة الفحص</th>
+                        <th width="45%">النص المدخل</th>
+                        <th width="25%">الصورة</th>
                     </tr>
                 </thead>
                 <tbody id="table-body">
@@ -748,11 +835,14 @@ function setupClickOutside() {
             }
 
             row.id = rowId;
+            row.dataset.hasImage = 'false';
+            row.dataset.rowNumber = rowCount;
             row.innerHTML = `
                 <td class="result-cell" id="result-${rowId}">
                     <div class="row-number">الصف #${rowCount}</div>
                     <div id="result-text-${rowId}">${isEmpty ? 'النتيجة ستظهر هنا' : ''}</div>
                     <div id="result-details-${rowId}" class="operation-details" style="display: none;"></div>
+                    <div id="payment-status-${rowId}" class="payment-status" style="display: none;"></div>
                 </td>
                 <td class="input-cell">
                     <div class="text-input-container">
@@ -765,6 +855,19 @@ function setupClickOutside() {
                             onpaste="showPasteIndicator('${rowId}')"
                             onfocus="setLastFocusedRow('${rowId}')"
                         ></textarea>
+                    </div>
+                </td>
+                <td class="image-cell">
+                    <div id="image-zone-${rowId}" class="image-drop-zone"
+                        ondrop="handleImageDrop('${rowId}', event)"
+                        ondragover="handleImageDragOver(event)"
+                        ondragleave="handleImageDragLeave(event)"
+                        onclick="triggerImagePicker('${rowId}')"
+                        onmousedown="setLastFocusedRow('${rowId}')"
+                    >
+                        <input type="file" id="image-input-${rowId}" class="image-input" accept="image/*" onchange="handleImageSelect('${rowId}', event)" hidden>
+                        <p id="image-placeholder-${rowId}">اسحب وأفلت صورة هنا أو اضغط لإضافتها</p>
+                        <div id="image-preview-${rowId}" class="image-preview-container"></div>
                     </div>
                 </td>
             `;
@@ -847,6 +950,256 @@ function setupClickOutside() {
             lastFocusedRowId = rowId;
         }
 
+        function handleImageDragOver(event) {
+            event.preventDefault();
+            event.currentTarget.classList.add('dragover');
+        }
+
+        function handleImageDragLeave(event) {
+            event.preventDefault();
+            event.currentTarget.classList.remove('dragover');
+        }
+
+        function handleImageDrop(rowId, event) {
+            event.preventDefault();
+            event.currentTarget.classList.remove('dragover');
+            const files = event.dataTransfer.files;
+            if (files && files[0]) {
+                handleImageFile(rowId, files[0]);
+            }
+        }
+
+        function triggerImagePicker(rowId) {
+            const fileInput = document.getElementById(`image-input-${rowId}`);
+            if (fileInput) {
+                fileInput.click();
+            }
+        }
+
+        function handleImageSelect(rowId, event) {
+            const file = event.target.files[0];
+            if (file) {
+                handleImageFile(rowId, file);
+            }
+        }
+
+        function handleImageFile(rowId, file) {
+            if (!file.type.startsWith('image/')) {
+                return;
+            }
+
+            const fileInput = document.getElementById(`image-input-${rowId}`);
+            if (fileInput) {
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(file);
+                fileInput.files = dataTransfer.files;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                showImagePreview(rowId, e.target.result);
+                markRowHasImage(rowId, true);
+                recognizePaymentAmount(rowId, file);
+                addNewRowIfNeeded();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function showImagePreview(rowId, src) {
+            const previewContainer = document.getElementById(`image-preview-${rowId}`);
+            const placeholder = document.getElementById(`image-placeholder-${rowId}`);
+            const row = document.getElementById(rowId);
+            if (!previewContainer || !row) return;
+
+            const rowNumber = row.dataset.rowNumber || '';
+            const paymentAmount = row.dataset.paymentAmount;
+            const amountDisplay = paymentAmount ? paymentAmount : 'لم يتم قراءة رقم';
+
+            previewContainer.innerHTML = `
+                <div style="font-size: 12px; color: #7f8c8d; margin-bottom: 5px; text-align: center;">الصف #${rowNumber}</div>
+                <img src="${src}" class="image-preview" alt="صورة">
+                <div style="margin-top: 8px; font-size: 12px; color: #2c3e50; text-align: center;">
+                    <strong>المبلغ المقروء:</strong><br>
+                    <span style="color: #3498db; font-weight: bold;">${amountDisplay}</span>
+                </div>
+                <button type="button" class="image-remove-btn" onclick="removeImage('${rowId}')">إزالة</button>
+            `;
+
+            // إخفاء النص التوضيحي عند وجود صورة
+            if (placeholder) {
+                placeholder.classList.add('hidden');
+            }
+        }
+
+        function removeImage(rowId) {
+            const previewContainer = document.getElementById(`image-preview-${rowId}`);
+            const placeholder = document.getElementById(`image-placeholder-${rowId}`);
+            const fileInput = document.getElementById(`image-input-${rowId}`);
+            const row = document.getElementById(rowId);
+
+            if (previewContainer) {
+                previewContainer.innerHTML = '';
+            }
+
+            // إعادة إظهار النص التوضيحي عند إزالة الصورة
+            if (placeholder) {
+                placeholder.classList.remove('hidden');
+            }
+
+            if (fileInput) {
+                fileInput.value = '';
+            }
+            if (row) {
+                row.dataset.hasImage = 'false';
+                row.dataset.paymentAmount = '';
+                if (!row.querySelector('.text-input')?.value.trim()) {
+                    row.classList.add('empty-row');
+                }
+                updateAllPaymentStatuses();
+            }
+        }
+
+        function markRowHasImage(rowId, hasImage) {
+            const row = document.getElementById(rowId);
+            if (row) {
+                row.dataset.hasImage = hasImage ? 'true' : 'false';
+                if (hasImage) {
+                    row.classList.remove('empty-row');
+                }
+            }
+        }
+
+        function recognizePaymentAmount(rowId, file) {
+            const statusDiv = document.getElementById(`payment-status-${rowId}`);
+            if (statusDiv) {
+                statusDiv.textContent = 'جارٍ قراءة مبلغ الفاتورة...';
+                statusDiv.className = 'payment-status';
+                statusDiv.style.display = 'block';
+            }
+
+            // تحديث عرض الرقم المقروء في معاينة الصورة أثناء القراءة
+            const previewContainer = document.getElementById(`image-preview-${rowId}`);
+            if (previewContainer && previewContainer.innerHTML) {
+                const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
+                if (amountSpan) {
+                    amountSpan.textContent = 'جارٍ القراءة...';
+                }
+            }
+
+            Tesseract.recognize(file, 'eng', {
+                logger: () => {}
+            }).then(result => {
+                const text = result.data.text || '';
+                const amount = extractNumberFromText(text);
+                const row = document.getElementById(rowId);
+                if (row) {
+                    row.dataset.paymentAmount = amount ? amount.toString() : '';
+                }
+                updateAllPaymentStatuses();
+
+                // تحديث عرض الرقم المقروء في معاينة الصورة
+                const previewContainer = document.getElementById(`image-preview-${rowId}`);
+                if (previewContainer && previewContainer.innerHTML) {
+                    const amountDisplay = amount ? amount.toString() : 'لم يتم قراءة رقم';
+                    const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
+                    if (amountSpan) {
+                        amountSpan.textContent = amountDisplay;
+                    }
+                }
+            }).catch(() => {
+                const row = document.getElementById(rowId);
+                if (row) {
+                    row.dataset.paymentAmount = '';
+                }
+                updateAllPaymentStatuses();
+
+                // تحديث عرض الرقم المقروء في معاينة الصورة عند الفشل
+                const previewContainer = document.getElementById(`image-preview-${rowId}`);
+                if (previewContainer && previewContainer.innerHTML) {
+                    const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
+                    if (amountSpan) {
+                        amountSpan.textContent = 'تعذر قراءة المبلغ';
+                    }
+                }
+
+                if (statusDiv) {
+                    statusDiv.textContent = 'تعذر قراءة المبلغ من الصورة';
+                    statusDiv.className = 'payment-status payment-failed';
+                    statusDiv.style.display = 'block';
+                }
+            });
+        }
+
+        function extractNumberFromText(text) {
+            const yenMatch = text.match(/(?:￥|¥)\s*([\d,]+)(?:\.\d+)?/);
+            if (yenMatch && yenMatch[1]) {
+                return parseFloat(yenMatch[1].replace(/,/g, ''));
+            }
+
+            const cleaned = text.replace(/[٬,]/g, '').replace(/[^0-9.]/g, ' ');
+            const matches = cleaned.match(/\d+(?:\.\d+)?/g);
+            if (!matches) return null;
+            const numbers = matches
+                .map(n => parseFloat(n))
+                .filter(n => !isNaN(n));
+            if (!numbers.length) return null;
+            return Math.max(...numbers);
+        }
+
+        function updatePaymentStatus(rowId) {
+            const row = document.getElementById(rowId);
+            const statusDiv = document.getElementById(`payment-status-${rowId}`);
+            const previewContainer = document.getElementById(`image-preview-${rowId}`);
+            if (!statusDiv || !row) return;
+
+            const claimedResults = (row.dataset.claimedResults || '').split(',').map(n => parseFloat(n)).filter(n => !isNaN(n));
+
+            if (claimedResults.length === 0) {
+                statusDiv.style.display = 'none';
+                return;
+            }
+
+            // البحث في جميع الصفوف عن صورة تحتوي على مبلغ يطابق أي من النتائج المعلنة
+            const allRows = document.querySelectorAll('#table-body tr');
+            let matchingPaymentAmount = null;
+            let matchingImageRowNumber = null;
+
+            for (const otherRow of allRows) {
+                const paymentAmount = parseFloat(otherRow.dataset.paymentAmount || '');
+                if (!isNaN(paymentAmount) && claimedResults.some(num => Math.abs(num - paymentAmount) < 0.01)) {
+                    matchingPaymentAmount = paymentAmount;
+                    matchingImageRowNumber = otherRow.dataset.rowNumber || null;
+                    break;
+                }
+            }
+
+            const isPaid = matchingPaymentAmount !== null;
+            statusDiv.style.display = 'block';
+            if (isPaid) {
+                statusDiv.className = 'payment-status payment-success';
+                statusDiv.textContent = matchingImageRowNumber ? `✓ تم الدفع (من صورة الصف #${matchingImageRowNumber})` : '✓ تم الدفع';
+            } else {
+                statusDiv.className = 'payment-status payment-failed';
+                statusDiv.textContent = '✗ لم يتم الدفع';
+            }
+
+            // تحديث عرض الرقم المقروء في معاينة الصورة
+            if (previewContainer && previewContainer.innerHTML) {
+                const amountDisplay = row.dataset.paymentAmount ? row.dataset.paymentAmount : 'لم يتم قراءة رقم';
+                const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
+                if (amountSpan) {
+                    amountSpan.textContent = amountDisplay;
+                }
+            }
+        }
+
+        function updateAllPaymentStatuses() {
+            const allRows = document.querySelectorAll('#table-body tr');
+            allRows.forEach(row => {
+                updatePaymentStatus(row.id);
+            });
+        }
+
         // دالة للتعامل مع الإدخال
         function handleInput(rowId) {
             clearTimeout(window.inputTimeout);
@@ -871,9 +1224,14 @@ function checkAndDisplayResult(rowId) {
         resultElement.className = '';
         detailsElement.style.display = 'none';
         
-        if (row && !row.classList.contains('empty-row')) {
-            row.classList.add('empty-row');
-            resultElement.textContent = 'النتيجة ستظهر هنا';
+        if (row) {
+            if (row.dataset.hasImage === 'true') {
+                resultElement.textContent = 'صورة مضافة - أضف نص الفحص أو الصقها هنا';
+                row.classList.remove('empty-row');
+            } else if (!row.classList.contains('empty-row')) {
+                row.classList.add('empty-row');
+                resultElement.textContent = 'النتيجة ستظهر هنا';
+            }
         }
         return;
     }
@@ -890,11 +1248,27 @@ function checkAndDisplayResult(rowId) {
     const totalClaimed = result.totalClaimed;
     const hasTotal = result.hasTotal;
     
+    // تخزين قيمة المجموع الحالية للصف
+    const rowTotal = operations.length > 0 ? (hasTotal ? totalClaimed : totalCalculated) : null;
+    if (row) {
+        row.dataset.rowTotal = rowTotal !== null ? rowTotal.toString() : '';
+        const claimedResults = operations.map(op => op.expectedResult);
+        if (hasTotal && totalClaimed !== null) {
+            claimedResults.push(totalClaimed);
+        }
+        row.dataset.claimedResults = claimedResults.join(',');
+    }
+
     // عرض النتائج
     if (operations.length === 0) {
         resultElement.textContent = 'لم يتم العثور على عمليات حسابية';
         resultElement.className = '';
         detailsElement.style.display = 'none';
+        if (row) {
+            row.dataset.rowTotal = '';
+            row.dataset.claimedResults = '';
+        }
+        updatePaymentStatus(rowId);
     } else {
         const allCorrect = operations.every(op => op.isCorrect);
         const correctCount = operations.filter(op => op.isCorrect).length;
@@ -976,6 +1350,7 @@ function checkAndDisplayResult(rowId) {
         
         detailsElement.innerHTML = detailsHTML;
         detailsElement.style.display = 'block';
+        updateAllPaymentStatuses();
         
         // إضافة صف جديد بعد التحقق
         setTimeout(() => {
@@ -1073,18 +1448,17 @@ function findCalculationsInText(text) {
         // دالة لإضافة صف جديد إذا لزم الأمر
         // تحديث دالة إضافة صف جديد إذا لزم الأمر
         function addNewRowIfNeeded() {
-            // التحقق مما إذا كان هناك صف فارغ في النهاية
             const rows = document.querySelectorAll('#table-body tr');
             const lastRow = rows[rows.length - 1];
 
             if (lastRow) {
                 const lastInput = lastRow.querySelector('.text-input');
-                if (lastInput && lastInput.value.trim() !== '') {
-                    // إضافة صف جديد فارغ باستخدام الدالة المتجاوبة
+                const hasImage = lastRow.dataset.hasImage === 'true';
+
+                if ((lastInput && lastInput.value.trim() !== '') || hasImage) {
                     addResponsiveTableRow(true);
                 }
             } else {
-                // إذا لم يكن هناك صفوف، نضيف صفاً باستخدام الدالة المتجاوبة
                 addResponsiveTableRow(true);
             }
         }
@@ -1221,23 +1595,27 @@ window.addEventListener('DOMContentLoaded', function() {
 
             if (screenWidth < 640) {
                 // للشاشات الصغيرة، نجعل الأعمدة أضيق
-                if (headers[0]) headers[0].style.width = '40%';
-                if (headers[1]) headers[1].style.width = '60%';
-
-                rows.forEach(row => {
-                    const cells = row.querySelectorAll('td');
-                    if (cells[0]) cells[0].style.width = '40%';
-                    if (cells[1]) cells[1].style.width = '60%';
-                });
-            } else {
-                // للشاشات الكبيرة، نعود للأحجام الأصلية
                 if (headers[0]) headers[0].style.width = '35%';
-                if (headers[1]) headers[1].style.width = '65%';
+                if (headers[1]) headers[1].style.width = '40%';
+                if (headers[2]) headers[2].style.width = '25%';
 
                 rows.forEach(row => {
                     const cells = row.querySelectorAll('td');
                     if (cells[0]) cells[0].style.width = '35%';
-                    if (cells[1]) cells[1].style.width = '65%';
+                    if (cells[1]) cells[1].style.width = '40%';
+                    if (cells[2]) cells[2].style.width = '25%';
+                });
+            } else {
+                // للشاشات الكبيرة، نعود للأحجام الأصلية
+                if (headers[0]) headers[0].style.width = '30%';
+                if (headers[1]) headers[1].style.width = '45%';
+                if (headers[2]) headers[2].style.width = '25%';
+
+                rows.forEach(row => {
+                    const cells = row.querySelectorAll('td');
+                    if (cells[0]) cells[0].style.width = '30%';
+                    if (cells[1]) cells[1].style.width = '45%';
+                    if (cells[2]) cells[2].style.width = '25%';
                 });
             }
         }
