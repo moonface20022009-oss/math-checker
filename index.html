@@ -661,6 +661,60 @@
     margin-bottom: 8px;
 }
 
+        .grand-total {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 14px 0 20px;
+            padding: 14px 18px;
+            background: #e8f6f3;
+            border-right: 5px solid #27ae60;
+            border-radius: 8px;
+        }
+
+        .grand-total-label {
+            color: #2c3e50;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .grand-total-count {
+            color: #60736c;
+            font-size: 13px;
+        }
+
+        .grand-total-value {
+            color: #16834a;
+            direction: ltr;
+            font-size: 34px;
+            font-weight: 800;
+            line-height: 1.2;
+            text-align: left;
+        }
+
+        .delete-row-btn {
+            margin-top: 8px;
+            padding: 5px 9px;
+            color: #c0392b;
+            background: white;
+            border: 1px solid #e6aaa5;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .delete-row-btn:hover {
+            color: white;
+            background: #c0392b;
+        }
+
+        @media (max-width: 480px) {
+            .grand-total-value {
+                font-size: 27px;
+            }
+        }
+
 
 
 
@@ -673,6 +727,14 @@
 
     <div class="container">
         <h1>أداة فحص العمليات الحسابية   </h1>
+
+        <div class="grand-total" aria-live="polite">
+            <div>
+                <div class="grand-total-label">مجموع النتائج الصحيحة</div>
+                <div class="grand-total-count" id="grand-total-count">0 صف صحيح</div>
+            </div>
+            <strong class="grand-total-value" id="grand-total-value">0.00 RMB</strong>
+        </div>
         
    <!-- استبدال قسم التعليمات الحالي بهذا الكود -->
 <div class="collapsible-instructions" id="instructions-container">
@@ -687,6 +749,7 @@
                 <li>النتيجة تظهر تلقائياً في العمود الأيمن</li>
                 <li>بعد ظهور النتيجة، يضاف صف جديد تلقائياً</li>
                 <li>البرنامج يتعرف على العمليات مثل: <strong>28695-D1760-219=26716</strong></li>
+                <li>عند إضافة الصورة، يقرأ التطبيق الرقم الأكبر خطاً أسفل عبارة 支付成功 تلقائياً</li>
                 <li>يتجاهل الأحرف غير الرقمية (D، RMB، USD، إلخ)</li>
             </ul>
             
@@ -740,172 +803,274 @@
         // عدد الصفوف الحالي
         let rowCount = 0;
         let lastFocusedRowId = null;
+        let instructionsCollapsed = false;
 
+        function loadInstructionsState() {
+            instructionsCollapsed = localStorage.getItem('instructionsCollapsed') === 'true';
+            if (!instructionsCollapsed) return;
 
-
-
-
-        // إضافة هذه الدوال في بداية الـ script بعد تعريف المتغيرات
-
-// حالة قسم التعليمات (مطوي أو مفتوح)
-let instructionsCollapsed = false;
-
-// دالة لطي وفرد قسم التعليمات
-function toggleInstructions() {
-    const content = document.getElementById('instructions-content');
-    const icon = document.getElementById('toggle-icon');
-    const container = document.getElementById('instructions-container');
-    
-    instructionsCollapsed = !instructionsCollapsed;
-    
-    if (instructionsCollapsed) {
-        // طي القسم
-        content.classList.add('collapsed');
-        icon.classList.add('collapsed');
-        container.style.borderBottomLeftRadius = '8px';
-        container.style.borderBottomRightRadius = '8px';
-        
-        // حفظ الحالة في localStorage
-        localStorage.setItem('instructionsCollapsed', 'true');
-    } else {
-        // فرد القسم
-        content.classList.remove('collapsed');
-        icon.classList.remove('collapsed');
-        
-        // إزالة الحالة من localStorage
-        localStorage.removeItem('instructionsCollapsed');
-    }
-}
-
-// دالة لتحميل حالة التعليمات من localStorage
-function loadInstructionsState() {
-    const savedState = localStorage.getItem('instructionsCollapsed');
-    
-    if (savedState === 'true') {
-        instructionsCollapsed = true;
-        
-        // تطبيق الحالة المحفوظة
-        setTimeout(() => {
-            const content = document.getElementById('instructions-content');
-            const icon = document.getElementById('toggle-icon');
-            const container = document.getElementById('instructions-container');
-            
-            if (content && icon && container) {
-                content.classList.add('collapsed');
-                icon.classList.add('collapsed');
-                container.style.borderBottomLeftRadius = '8px';
-                container.style.borderBottomRightRadius = '8px';
-            }
-        }, 100);
-    }
-}
-
-// دالة لإغلاق التعليمات عند النقر خارجها (اختياري)
-function setupClickOutside() {
-    document.addEventListener('click', function(event) {
-        const instructionsContainer = document.getElementById('instructions-container');
-        const instructionsHeader = document.querySelector('.instructions-header');
-        
-        // إذا كانت التعليمات مفتوحة وتم النقر خارجها
-        if (!instructionsCollapsed && 
-            instructionsContainer && 
-            !instructionsContainer.contains(event.target) &&
-            event.target !== instructionsHeader) {
-            
-            // إغلاق التعليمات فقط على الشاشات الصغيرة
-            if (window.innerWidth < 768) {
-                toggleInstructions();
-            }
-        }
-    });
-}
-
-
-
-
-
-        // دالة لإنشاء صف جديد في الجدول
-        function createTableRow(isEmpty = true) {
-            rowCount++;
-            const rowId = `row-${Date.now()}-${rowCount}`;
-            const row = document.createElement('tr');
-
-            if (isEmpty) {
-                row.className = 'empty-row';
-            }
-
-            row.id = rowId;
-            row.dataset.hasImage = 'false';
-            row.dataset.rowNumber = rowCount;
-            row.innerHTML = `
-                <td class="result-cell" id="result-${rowId}">
-                    <div class="row-number">الصف #${rowCount}</div>
-                    <div id="result-text-${rowId}">${isEmpty ? 'النتيجة ستظهر هنا' : ''}</div>
-                    <div id="result-details-${rowId}" class="operation-details" style="display: none;"></div>
-                    <div id="payment-status-${rowId}" class="payment-status" style="display: none;"></div>
-                </td>
-                <td class="input-cell">
-                    <div class="text-input-container">
-                        <div class="paste-indicator" id="paste-indicator-${rowId}">تم اللصق ✓</div>
-                        <textarea 
-                            id="input-${rowId}" 
-                            class="text-input" 
-                            placeholder="الصق أو اكتب النص هنا..."
-                            oninput="handleInput('${rowId}')"
-                            onpaste="showPasteIndicator('${rowId}')"
-                            onfocus="setLastFocusedRow('${rowId}')"
-                        ></textarea>
-                    </div>
-                </td>
-                <td class="image-cell">
-                    <div id="image-zone-${rowId}" class="image-drop-zone"
-                        ondrop="handleImageDrop('${rowId}', event)"
-                        ondragover="handleImageDragOver(event)"
-                        ondragleave="handleImageDragLeave(event)"
-                        onclick="triggerImagePicker('${rowId}')"
-                        onmousedown="setLastFocusedRow('${rowId}')"
-                    >
-                        <input type="file" id="image-input-${rowId}" class="image-input" accept="image/*" onchange="handleImageSelect('${rowId}', event)" hidden>
-                        <p id="image-placeholder-${rowId}">اسحب وأفلت صورة هنا أو اضغط لإضافتها</p>
-                        <div id="image-preview-${rowId}" class="image-preview-container"></div>
-                    </div>
-                </td>
-            `;
-
-            return { row, rowId };
+            document.getElementById('instructions-content')?.classList.add('collapsed');
+            document.getElementById('toggle-icon')?.classList.add('collapsed');
         }
 
-        // دالة لإضافة صف جديد للجدول
-        function addTableRow(isEmpty = true) {
-            const tableBody = document.getElementById('table-body');
-            const { row, rowId } = createTableRow(isEmpty);
-            tableBody.appendChild(row);
 
-            // إذا كان الصف فارغاً، نركز على حقل الإدخال
-            if (isEmpty) {
-                setTimeout(() => {
-                    const inputField = document.getElementById(`input-${rowId}`);
-                    if (inputField) {
-                        inputField.focus();
-                    }
-                }, 100);
-            }
 
-            return rowId;
-        }
 
-        // دالة لتحديث أرقام الصفوف
-        function updateRowNumbers() {
-            const rows = document.querySelectorAll('#table-body tr');
-            rowCount = 0;
 
-            rows.forEach((row, index) => {
-                rowCount++;
-                const rowNumberDiv = row.querySelector('.row-number');
-                if (rowNumberDiv) {
-                    rowNumberDiv.textContent = `الصف #${rowCount}`;
+        function findAmountInOcrResult(result) {
+            if (!result) return null;
+
+            const successPattern = /支付\s*成功|付款\s*成功|支付完成|交易成功|已支付/i;
+            const ocrLines = Array.isArray(result.lines) ? result.lines : [];
+            const successIndex = ocrLines.findIndex(line => successPattern.test(line.text || ''));
+
+            if (successIndex !== -1) {
+                const successLine = ocrLines[successIndex];
+                const successBottom = successLine.bbox
+                    ? (Number.isFinite(successLine.bbox.y1) ? successLine.bbox.y1 : successLine.bbox.y0)
+                    : null;
+                const amountCandidates = ocrLines
+                    .map(line => {
+                        const text = line.text || '';
+                        const amount = extractPaymentAmountFromText(text);
+                        if (successPattern.test(text) || amount === null) return null;
+
+                        const bbox = line.bbox;
+                        const y0 = bbox && Number.isFinite(bbox.y0) ? bbox.y0 : null;
+                        const y1 = bbox && Number.isFinite(bbox.y1) ? bbox.y1 : null;
+                        if (successBottom !== null && y0 !== null && y0 < successBottom) return null;
+
+                        const wordHeights = (line.words || [])
+                            .map(word => word.bbox && word.bbox.y1 - word.bbox.y0)
+                            .filter(height => Number.isFinite(height) && height > 0);
+                        const height = y0 !== null && y1 !== null
+                            ? y1 - y0
+                            : (wordHeights.length ? Math.max(...wordHeights) : 0);
+
+                        return { amount, height, y0 };
+                    })
+                    .filter(candidate => candidate !== null);
+
+                const positionedCandidates = amountCandidates.filter(candidate => candidate.y0 !== null);
+                if (positionedCandidates.length) {
+                    positionedCandidates.sort((a, b) => b.height - a.height || a.y0 - b.y0);
+                    return positionedCandidates[0].amount;
                 }
-            });
+
+                for (const line of ocrLines.slice(successIndex + 1, successIndex + 5)) {
+                    const amount = extractPaymentAmountFromText(line.text || '');
+                    if (amount !== null) return amount;
+                }
+            }
+
+            const text = result.text || '';
+            const yen = extractYenNumberFromText(text);
+            if (yen !== null) return yen;
+            return extractNumberFromText(text);
+        }
+
+        function findLargestAmountInOcrResult(result) {
+            if (!result) return null;
+
+            const candidates = (result.lines || [])
+                .map(line => {
+                    const amount = extractPaymentAmountFromText(line.text || '');
+                    if (amount === null) return null;
+
+                    const bbox = line.bbox;
+                    const height = bbox && Number.isFinite(bbox.y0) && Number.isFinite(bbox.y1)
+                        ? bbox.y1 - bbox.y0
+                        : Math.max(0, ...(line.words || [])
+                            .map(word => word.bbox && word.bbox.y1 - word.bbox.y0)
+                            .filter(value => Number.isFinite(value)));
+                    return { amount, height };
+                })
+                .filter(candidate => candidate !== null);
+
+            if (candidates.length) {
+                candidates.sort((a, b) => b.height - a.height);
+                return candidates[0].amount;
+            }
+
+            const text = result.text || '';
+            return extractYenNumberFromText(text) ?? extractNumberFromText(text);
+        }
+
+        function recognizePaymentAmount(rowId, fileOrSrc) {
+            const statusDiv = document.getElementById(`payment-status-${rowId}`);
+            if (statusDiv) {
+                statusDiv.textContent = 'جارٍ قراءة مبلغ الفاتورة...';
+                statusDiv.className = 'payment-status';
+                statusDiv.style.display = 'block';
+            }
+
+            const amountSpan = document.getElementById(`amount-display-${rowId}`);
+            if (amountSpan) amountSpan.textContent = 'جارٍ القراءة...';
+
+            const onError = () => {
+                const row = document.getElementById(rowId);
+                if (row) row.dataset.paymentAmount = '';
+                if (amountSpan) amountSpan.textContent = 'تعذر قراءة المبلغ';
+                if (statusDiv) {
+                    statusDiv.textContent = 'تعذر قراءة المبلغ من الصورة';
+                    statusDiv.className = 'payment-status payment-failed';
+                    statusDiv.style.display = 'block';
+                }
+                updateAllPaymentStatuses();
+            };
+
+            const doUpdate = (amount) => {
+                const row = document.getElementById(rowId);
+                if (row) row.dataset.paymentAmount = amount ? amount.toString() : '';
+                if (amountSpan) amountSpan.textContent = amount ? Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'لم يتم قراءة رقم';
+                updateAllPaymentStatuses();
+            };
+
+            function runTesseractOnSource(source) {
+                return Promise.resolve()
+                    .then(() => Tesseract.recognize(source, 'chi_sim+eng', { logger: () => {} }))
+                    .then(result => result.data)
+                    .catch(() => null);
+            }
+
+            function preprocessImageToCanvas(img) {
+                const scale = Math.min(3, Math.max(2, 1800 / Math.max(img.naturalWidth, img.naturalHeight)));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(100, Math.round(img.naturalWidth * scale));
+                canvas.height = Math.max(30, Math.round(img.naturalHeight * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                const contrast = 1.4;
+                const intercept = 128 * (1 - contrast);
+                for (let i = 0; i < data.length; i += 4) {
+                    let v = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+                    v = v * contrast + intercept;
+                    const t = v > 140 ? 255 : 0;
+                    data[i] = data[i + 1] = data[i + 2] = t;
+                }
+                ctx.putImageData(imageData, 0, 0);
+                return canvas;
+            }
+
+            function cropAmountRegion(source, successLine) {
+                if (!source || !successLine || !successLine.bbox) return null;
+
+                const width = source.naturalWidth || source.width;
+                const height = source.naturalHeight || source.height;
+                const box = successLine.bbox;
+                const successBottom = Number.isFinite(box.y1) ? box.y1 : box.y0;
+                const successHeight = Number.isFinite(box.y0) && Number.isFinite(box.y1)
+                    ? box.y1 - box.y0
+                    : 0;
+                if (!width || !height || !Number.isFinite(successBottom)) return null;
+
+                const top = Math.max(0, Math.round(successBottom - Math.max(2, successHeight * 0.15)));
+                const bottom = Math.min(
+                    height,
+                    Math.round(successBottom + Math.max(successHeight * 5, height * 0.07))
+                );
+                if (bottom <= top) return null;
+
+                const crop = document.createElement('canvas');
+                const scale = Math.min(4, Math.max(2, 1400 / Math.max(width, bottom - top)));
+                crop.width = Math.max(100, Math.round(width * scale));
+                crop.height = Math.max(50, Math.round((bottom - top) * scale));
+                const ctx = crop.getContext('2d');
+                if (!ctx) return null;
+                ctx.drawImage(source, 0, top, width, bottom - top, 0, 0, crop.width, crop.height);
+
+                const imageData = ctx.getImageData(0, 0, crop.width, crop.height);
+                const data = imageData.data;
+                for (let i = 0; i < data.length; i += 4) {
+                    const luminance = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+                    const enhanced = Math.max(0, Math.min(255, (luminance - 110) * 1.8 + 128));
+                    data[i] = data[i + 1] = data[i + 2] = enhanced;
+                }
+                ctx.putImageData(imageData, 0, 0);
+                return crop;
+            }
+
+            function cropTopAmountRegion(source) {
+                const width = source.naturalWidth || source.width;
+                const height = source.naturalHeight || source.height;
+                if (!width || !height) return null;
+
+                const top = Math.round(height * 0.04);
+                const bottom = Math.min(height, Math.round(height * 0.22));
+                const crop = document.createElement('canvas');
+                const scale = Math.min(4, Math.max(2, 1400 / Math.max(width, bottom - top)));
+                crop.width = Math.max(100, Math.round(width * scale));
+                crop.height = Math.max(50, Math.round((bottom - top) * scale));
+                const ctx = crop.getContext('2d');
+                if (!ctx) return null;
+                ctx.drawImage(source, 0, top, width, bottom - top, 0, 0, crop.width, crop.height);
+                return crop;
+            }
+
+            function recognizeFocusedAmount(source, result) {
+                if (!result) return Promise.resolve(null);
+
+                const successPattern = /支付\s*成功|付款\s*成功|支付完成|交易成功|已支付/i;
+                const successLine = (result.lines || []).find(line => successPattern.test(line.text || ''));
+                const crop = successLine
+                    ? cropAmountRegion(source, successLine)
+                    : cropTopAmountRegion(source);
+                if (!crop) return Promise.resolve(successLine ? findAmountInOcrResult(result) : null);
+
+                return runTesseractOnSource(crop).then(cropResult => {
+                    const focusedAmount = findLargestAmountInOcrResult(cropResult);
+                    return focusedAmount !== null
+                        ? focusedAmount
+                        : (successLine ? findAmountInOcrResult(result) : null);
+                });
+            }
+
+            function recognizeWithFallback(dataUrl) {
+                const img = new Image();
+                img.onload = function() {
+                    runTesseractOnSource(img).then(result => recognizeFocusedAmount(img, result)).then(amount => {
+                        if (amount !== null) {
+                            doUpdate(amount);
+                            return;
+                        }
+
+                        const canvas = preprocessImageToCanvas(img);
+                        runTesseractOnSource(canvas)
+                            .then(result => recognizeFocusedAmount(canvas, result))
+                            .then(fallbackAmount => {
+                                if (fallbackAmount !== null) doUpdate(fallbackAmount);
+                                else onError();
+                            })
+                            .catch(onError);
+                    }).catch(onError);
+                };
+                img.onerror = onError;
+                img.src = dataUrl;
+            }
+
+            // Support File or data URL
+            if (fileOrSrc instanceof File) {
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    if (typeof ev.target.result !== 'string') {
+                        onError();
+                        return;
+                    }
+                    recognizeWithFallback(ev.target.result);
+                };
+                reader.onerror = function() { onError(); };
+                reader.readAsDataURL(fileOrSrc);
+                return;
+            }
+
+            if (typeof fileOrSrc === 'string' && fileOrSrc) {
+                recognizeWithFallback(fileOrSrc);
+                return;
+            }
+
+            onError();
         }
 
         // دالة لإدراج مثال
@@ -999,6 +1164,7 @@ function setupClickOutside() {
             reader.onload = function(e) {
                 showImagePreview(rowId, e.target.result);
                 markRowHasImage(rowId, true);
+                // إجراء OCR تلقائي للملف عند الرفع، مع التركيز على استخراج رقم اليوان
                 recognizePaymentAmount(rowId, file);
                 addNewRowIfNeeded();
             };
@@ -1020,7 +1186,7 @@ function setupClickOutside() {
                 <img src="${src}" class="image-preview" alt="صورة">
                 <div style="margin-top: 8px; font-size: 12px; color: #2c3e50; text-align: center;">
                     <strong>المبلغ المقروء:</strong><br>
-                    <span style="color: #3498db; font-weight: bold;">${amountDisplay}</span>
+                    <span id="amount-display-${rowId}" style="color: #3498db; font-weight: bold;">${amountDisplay}</span>
                 </div>
                 <button type="button" class="image-remove-btn" onclick="removeImage('${rowId}')">إزالة</button>
             `;
@@ -1031,6 +1197,8 @@ function setupClickOutside() {
             }
         }
 
+
+        
         function removeImage(rowId) {
             const previewContainer = document.getElementById(`image-preview-${rowId}`);
             const placeholder = document.getElementById(`image-placeholder-${rowId}`);
@@ -1069,84 +1237,7 @@ function setupClickOutside() {
             }
         }
 
-        function recognizePaymentAmount(rowId, file) {
-            const statusDiv = document.getElementById(`payment-status-${rowId}`);
-            if (statusDiv) {
-                statusDiv.textContent = 'جارٍ قراءة مبلغ الفاتورة...';
-                statusDiv.className = 'payment-status';
-                statusDiv.style.display = 'block';
-            }
-
-            // تحديث عرض الرقم المقروء في معاينة الصورة أثناء القراءة
-            const previewContainer = document.getElementById(`image-preview-${rowId}`);
-            if (previewContainer && previewContainer.innerHTML) {
-                const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
-                if (amountSpan) {
-                    amountSpan.textContent = 'جارٍ القراءة...';
-                }
-            }
-
-            Tesseract.recognize(file, 'eng', {
-                logger: () => {}
-            }).then(result => {
-                const text = result.data.text || '';
-                const amount = extractNumberFromText(text);
-                const row = document.getElementById(rowId);
-                if (row) {
-                    row.dataset.paymentAmount = amount ? amount.toString() : '';
-                }
-                updateAllPaymentStatuses();
-
-                // تحديث عرض الرقم المقروء في معاينة الصورة
-                const previewContainer = document.getElementById(`image-preview-${rowId}`);
-                if (previewContainer && previewContainer.innerHTML) {
-                    const amountDisplay = amount ? amount.toString() : 'لم يتم قراءة رقم';
-                    const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
-                    if (amountSpan) {
-                        amountSpan.textContent = amountDisplay;
-                    }
-                }
-            }).catch(() => {
-                const row = document.getElementById(rowId);
-                if (row) {
-                    row.dataset.paymentAmount = '';
-                }
-                updateAllPaymentStatuses();
-
-                // تحديث عرض الرقم المقروء في معاينة الصورة عند الفشل
-                const previewContainer = document.getElementById(`image-preview-${rowId}`);
-                if (previewContainer && previewContainer.innerHTML) {
-                    const amountSpan = previewContainer.querySelector('span[style*="color: #3498db"]');
-                    if (amountSpan) {
-                        amountSpan.textContent = 'تعذر قراءة المبلغ';
-                    }
-                }
-
-                if (statusDiv) {
-                    statusDiv.textContent = 'تعذر قراءة المبلغ من الصورة';
-                    statusDiv.className = 'payment-status payment-failed';
-                    statusDiv.style.display = 'block';
-                }
-            });
-        }
-
-        function extractNumberFromText(text) {
-            const yenMatch = text.match(/(?:￥|¥)\s*([\d,]+)(?:\.\d+)?/);
-            if (yenMatch && yenMatch[1]) {
-                return parseFloat(yenMatch[1].replace(/,/g, ''));
-            }
-
-            const cleaned = text.replace(/[٬,]/g, '').replace(/[^0-9.]/g, ' ');
-            const matches = cleaned.match(/\d+(?:\.\d+)?/g);
-            if (!matches) return null;
-            const numbers = matches
-                .map(n => parseFloat(n))
-                .filter(n => !isNaN(n));
-            if (!numbers.length) return null;
-            return Math.max(...numbers);
-        }
-
-        function updatePaymentStatus(rowId) {
+            function updatePaymentStatus(rowId) {
             const row = document.getElementById(rowId);
             const statusDiv = document.getElementById(`payment-status-${rowId}`);
             const previewContainer = document.getElementById(`image-preview-${rowId}`);
@@ -1200,6 +1291,102 @@ function setupClickOutside() {
             });
         }
 
+        function updateGrandTotal() {
+            const correctRows = [...document.querySelectorAll('#table-body tr')]
+                .filter(row => row.dataset.isCorrect === 'true');
+            const total = correctRows.reduce((sum, row) => sum + (parseFloat(row.dataset.rowTotal) || 0), 0);
+            const totalElement = document.getElementById('grand-total-value');
+            const countElement = document.getElementById('grand-total-count');
+
+            if (totalElement) {
+                totalElement.textContent = `${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} RMB`;
+            }
+            if (countElement) {
+                countElement.textContent = `عدد الصفوف الصحيحة: ${correctRows.length}`;
+            }
+        }
+
+        // استخراج أي أرقام من نص (fallback)
+        function extractNumberFromText(text) {
+            if (!text) return null;
+            let normalizedText = text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1')
+                .replace(/[，٬]/g, ',').replace(/．/g, '.');
+
+            const parseAmount = (candidate) => {
+                const value = candidate.replace(/[^0-9.,]/g, '');
+                const separatorIndex = Math.max(value.lastIndexOf('.'), value.lastIndexOf(','));
+                const decimalDigits = value.length - separatorIndex - 1;
+                if (separatorIndex >= 0 && decimalDigits === 2) {
+                    const whole = value.slice(0, separatorIndex).replace(/[.,]/g, '');
+                    return Number(`${whole}.${value.slice(separatorIndex + 1)}`);
+                }
+                return Number(value.replace(/[.,]/g, ''));
+            };
+
+            const labelMatch = normalizedText.match(/转账金额|转帐金额|转账金額/);
+            if (labelMatch) {
+                const labelIndex = normalizedText.indexOf(labelMatch[0]) + labelMatch[0].length;
+                const nearbyText = normalizedText.slice(labelIndex, labelIndex + 100);
+                const nearbyAmounts = nearbyText.match(/\d[\d.,]*\d/g) || [];
+                const labeledAmount = nearbyAmounts.find(value => /[.,]\d{2}$/.test(value)) || nearbyAmounts[0];
+                if (labeledAmount) {
+                    const amount = parseAmount(labeledAmount);
+                    if (Number.isFinite(amount) && amount > 0) return amount;
+                }
+            }
+
+            const amountCandidates = normalizedText.match(/\d[\d.,]*\d/g) || [];
+            const decimalAmounts = amountCandidates.filter(value => /[.,]\d{2}$/.test(value));
+            const candidates = decimalAmounts.length ? decimalAmounts : amountCandidates;
+            const amounts = candidates.map(parseAmount).filter(value => Number.isFinite(value) && value > 0);
+            return amounts.length ? Math.max(...amounts) : null;
+        }
+
+        // استخراج الرقم الموجود مباشرة بعد رمز اليوان ¥ وحتى النقطة '.' (تحسين تحمل أخطاء الـ OCR)
+        function extractYenNumberFromText(text) {
+            if (!text) return null;
+            // توحيد بعض الرموز
+            let s = text.replace(/\uFF0E/g, '.').replace(/\uFF0C/g, ','); // fullwidth dots/commas
+            // استبدالات شائعة من أخطاء الـ OCR
+            s = s.replace(/O/g, '0').replace(/o/g, '0').replace(/I/g, '1').replace(/l/g, '1');
+            // البحث عن رمز الين
+            const yenIdx = s.search(/[¥￥]/);
+            if (yenIdx === -1) {
+                // بعض الفواتير قد تظهر حرف Y بدلاً من رمز الين
+                const alt = s.search(/\bY\b/);
+                if (alt !== -1) {
+                    // حاول استخدام alt index
+                }
+            }
+
+            // ابحث عن كل حالات رمز الين
+            const yenMatches = [...s.matchAll(/[¥￥]/g)];
+            for (const m of yenMatches) {
+                const start = m.index + m[0].length;
+                const rest = s.slice(start);
+                const amount = extractPaymentAmountFromText(rest);
+                if (amount !== null) return amount;
+            }
+
+            return null;
+        }
+
+        function extractPaymentAmountFromText(text) {
+            if (!text) return null;
+            const normalized = text
+                .replace(/[Oo]/g, '0')
+                .replace(/[Il|]/g, '1')
+                .replace(/\uFF0E/g, '.')
+                .replace(/[，٬]/g, ',');
+            const matches = normalized.match(/(?:[¥￥]\s*)?\d[\d,]*(?:\.\d{1,2})?/g) || [];
+            for (const match of matches) {
+                const value = match.replace(/[¥￥\s,]/g, '');
+                const amount = Number(value);
+                if (Number.isFinite(amount) && amount > 0) return amount;
+            }
+            return null;
+        }
+
         // دالة للتعامل مع الإدخال
         function handleInput(rowId) {
             clearTimeout(window.inputTimeout);
@@ -1215,6 +1402,7 @@ function checkAndDisplayResult(rowId) {
     const resultElement = document.getElementById(`result-text-${rowId}`);
     const detailsElement = document.getElementById(`result-details-${rowId}`);
     const row = document.getElementById(rowId);
+    if (!inputElement || !resultElement || !detailsElement || !row) return;
     
     const originalText = inputElement.value.trim();
     
@@ -1223,16 +1411,19 @@ function checkAndDisplayResult(rowId) {
         resultElement.textContent = '';
         resultElement.className = '';
         detailsElement.style.display = 'none';
+        row.dataset.rowTotal = '';
+        row.dataset.isCorrect = 'false';
+        row.dataset.claimedResults = '';
         
-        if (row) {
-            if (row.dataset.hasImage === 'true') {
-                resultElement.textContent = 'صورة مضافة - أضف نص الفحص أو الصقها هنا';
-                row.classList.remove('empty-row');
-            } else if (!row.classList.contains('empty-row')) {
-                row.classList.add('empty-row');
-                resultElement.textContent = 'النتيجة ستظهر هنا';
-            }
+        if (row.dataset.hasImage === 'true') {
+            resultElement.textContent = 'صورة مضافة - أضف نص الفحص أو الصقها هنا';
+            row.classList.remove('empty-row');
+        } else if (!row.classList.contains('empty-row')) {
+            row.classList.add('empty-row');
+            resultElement.textContent = 'النتيجة ستظهر هنا';
         }
+        updateAllPaymentStatuses();
+        updateGrandTotal();
         return;
     }
     
@@ -1248,10 +1439,13 @@ function checkAndDisplayResult(rowId) {
     const totalClaimed = result.totalClaimed;
     const hasTotal = result.hasTotal;
     
-    // تخزين قيمة المجموع الحالية للصف
-    const rowTotal = operations.length > 0 ? (hasTotal ? totalClaimed : totalCalculated) : null;
+    const allCorrect = operations.length > 0 && operations.every(op => op.isCorrect);
+    const totalIsCorrect = !hasTotal || Math.abs(totalCalculated - totalClaimed) < 0.01;
+    const isRowCorrect = allCorrect && totalIsCorrect;
+    const rowTotal = isRowCorrect ? (hasTotal ? totalClaimed : totalCalculated) : null;
     if (row) {
         row.dataset.rowTotal = rowTotal !== null ? rowTotal.toString() : '';
+        row.dataset.isCorrect = isRowCorrect ? 'true' : 'false';
         const claimedResults = operations.map(op => op.expectedResult);
         if (hasTotal && totalClaimed !== null) {
             claimedResults.push(totalClaimed);
@@ -1266,19 +1460,18 @@ function checkAndDisplayResult(rowId) {
         detailsElement.style.display = 'none';
         if (row) {
             row.dataset.rowTotal = '';
+            row.dataset.isCorrect = 'false';
             row.dataset.claimedResults = '';
         }
         updatePaymentStatus(rowId);
+        updateGrandTotal();
     } else {
-        const allCorrect = operations.every(op => op.isCorrect);
         const correctCount = operations.filter(op => op.isCorrect).length;
         
         // التحقق من صحة المجموع إذا كان موجوداً
         let totalCheckHTML = '';
         if (hasTotal) {
-            const isTotalCorrect = Math.abs(totalCalculated - totalClaimed) < 0.01;
-            
-            if (isTotalCorrect) {
+            if (totalIsCorrect) {
                 totalCheckHTML = `<div style="color: #27ae60; margin-top: 5px; font-size: 14px;">✓ المجموع الكلي صحيح: ${totalClaimed}</div>`;
             } else {
                 totalCheckHTML = `<div style="color: #e74c3c; margin-top: 5px; font-size: 14px;">✗ المجموع الكلي خطأ: ${totalClaimed} (المجموع الصحيح: ${totalCalculated})</div>`;
@@ -1301,7 +1494,9 @@ function checkAndDisplayResult(rowId) {
             
             if (op.isCorrect) {
                 statusHTML = `<span style="color: #27ae60;">✓ صح</span>`;
-                if (op.num3 !== null && op.num3 !== undefined) {
+                if (op.isRmbAmount) {
+                    details = `${op.expectedResult} RMB (مبلغ معتمد)`;
+                } else if (op.num3 !== null && op.num3 !== undefined) {
                     details = `${op.num1} - ${op.num2} - ${op.num3} = ${op.expectedResult}`;
                 } else {
                     details = `${op.num1} - ${op.num2} = ${op.expectedResult}`;
@@ -1325,15 +1520,13 @@ function checkAndDisplayResult(rowId) {
         
         // عرض المجموع الكلي إذا كان موجوداً
         if (hasTotal) {
-            const isTotalCorrect = Math.abs(totalCalculated - totalClaimed) < 0.01;
-            
             detailsHTML += `
-                <div style="margin-top: 15px; padding: 10px; background: ${isTotalCorrect ? '#e8f6f3' : '#ffebee'}; border-radius: 6px; border-right: 4px solid ${isTotalCorrect ? '#27ae60' : '#e74c3c'};">
+                <div style="margin-top: 15px; padding: 10px; background: ${totalIsCorrect ? '#e8f6f3' : '#ffebee'}; border-radius: 6px; border-right: 4px solid ${totalIsCorrect ? '#27ae60' : '#e74c3c'};">
                     <div style="font-weight: bold; margin-bottom: 5px;">فحص المجموع الكلي:</div>
                     <div>المجموع المدعي: <strong>${totalClaimed}</strong></div>
                     <div>المجموع المحسوب: <strong>${totalCalculated}</strong></div>
-                    <div style="margin-top: 5px; font-weight: bold; color: ${isTotalCorrect ? '#27ae60' : '#e74c3c'}">
-                        ${isTotalCorrect ? '✓ المجموع الكلي صحيح' : '✗ المجموع الكلي خطأ'}
+                    <div style="margin-top: 5px; font-weight: bold; color: ${totalIsCorrect ? '#27ae60' : '#e74c3c'}">
+                        ${totalIsCorrect ? '✓ المجموع الكلي صحيح' : '✗ المجموع الكلي خطأ'}
                     </div>
                 </div>
             `;
@@ -1351,6 +1544,7 @@ function checkAndDisplayResult(rowId) {
         detailsElement.innerHTML = detailsHTML;
         detailsElement.style.display = 'block';
         updateAllPaymentStatuses();
+        updateGrandTotal();
         
         // إضافة صف جديد بعد التحقق
         setTimeout(() => {
@@ -1415,6 +1609,32 @@ function findCalculationsInText(text) {
             });
         }
     }
+
+    if (operations.length === 0) {
+        const rmbMatch = text.match(/([\d][\d.,，٬]*)\s*RMB\b|\bRMB\s*([\d][\d.,，٬]*)/i);
+        const rawAmount = rmbMatch && (rmbMatch[1] || rmbMatch[2]);
+        if (rawAmount) {
+            let normalizedAmount = rawAmount.replace(/[，٬]/g, ',').replace(/．/g, '.');
+            if (/^\d{1,3}(?:\.\d{3})+(?:\.\d{2})?$/.test(normalizedAmount)) {
+                normalizedAmount = normalizedAmount.replace(/\.(?=.*\.)/g, '');
+                if (/\.\d{3}$/.test(normalizedAmount)) normalizedAmount = normalizedAmount.replace('.', '');
+            }
+            const amount = Number(normalizedAmount.replace(/,/g, ''));
+            if (Number.isFinite(amount) && amount > 0) {
+                totalCalculated = amount;
+                operations.push({
+                    fullMatch: rmbMatch[0],
+                    num1: amount,
+                    num2: 0,
+                    num3: null,
+                    expectedResult: amount,
+                    actualResult: amount,
+                    isCorrect: true,
+                    isRmbAmount: true
+                });
+            }
+        }
+    }
     
     // البحث عن المجموع الكلي المذكور في النص
     const totalPatterns = [
@@ -1476,6 +1696,46 @@ function findCalculationsInText(text) {
             // إعادة ضبط التخطيط
             adjustTableLayout();
             updateTableColumns();
+            updateGrandTotal();
+        }
+
+        function deleteTableRow(rowId) {
+            document.getElementById(rowId)?.remove();
+            if (!document.querySelector('#table-body tr')) {
+                addResponsiveTableRow(true);
+            }
+            updateAllPaymentStatuses();
+            updateGrandTotal();
+        }
+
+        function addTableRow(isEmpty = true) {
+            const rowId = `row-${++rowCount}`;
+            const rowClass = isEmpty ? 'empty-row' : '';
+            const rowHTML = `
+                <tr id="${rowId}" class="${rowClass}" data-row-number="${rowCount}" data-has-image="false" data-payment-amount="" data-claimed-results="" data-is-correct="false">
+                    <td class="result-cell">
+                        <div id="result-text-${rowId}" class="result-text">النتيجة ستظهر هنا</div>
+                        <div id="result-details-${rowId}" class="operation-details" style="display: none;"></div>
+                        <div id="payment-status-${rowId}" class="payment-status" style="display: none;"></div>
+                        <button type="button" class="delete-row-btn" aria-label="حذف الصف ${rowCount}" onclick="deleteTableRow('${rowId}')">حذف الصف</button>
+                    </td>
+                    <td class="input-cell">
+                        <div class="text-input-container">
+                            <textarea id="input-${rowId}" class="text-input" placeholder="اكتب أو الصق النص هنا" oninput="handleInput('${rowId}')" onfocus="setLastFocusedRow('${rowId}')" onpaste="showPasteIndicator('${rowId}')"></textarea>
+                            <div id="paste-indicator-${rowId}" class="paste-indicator">تم اللصق</div>
+                        </div>
+                    </td>
+                    <td class="image-cell">
+                        <input id="image-input-${rowId}" type="file" accept="image/*" style="display: none;" onchange="handleImageSelect('${rowId}', event)">
+                        <div class="image-drop-zone" onclick="triggerImagePicker('${rowId}')" ondragover="handleImageDragOver(event)" ondragleave="handleImageDragLeave(event)" ondrop="handleImageDrop('${rowId}', event)">
+                            <p id="image-placeholder-${rowId}">اضغط لاختيار صورة إيصال أو اسحبها هنا</p>
+                            <div id="image-preview-${rowId}"></div>
+                        </div>
+                    </td>
+                </tr>`;
+            document.getElementById('table-body').insertAdjacentHTML('beforeend', rowHTML);
+            updateGrandTotal();
+            return rowId;
         }
 
         // دالة لتجنب مشاكل HTML
@@ -1491,9 +1751,6 @@ function findCalculationsInText(text) {
 window.addEventListener('DOMContentLoaded', function() {
     // تحميل حالة التعليمات من الذاكرة المحلية
     loadInstructionsState();
-    
-    // إعداد النقر خارج التعليمات (اختياري)
-    setupClickOutside();
     
     // إضافة صفوف فارغة
     addResponsiveTableRow(true);
