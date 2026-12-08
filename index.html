@@ -118,6 +118,30 @@
             border-radius: 8px;
             object-fit: contain;
             box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
+            cursor: zoom-in;
+        }
+
+        .image-viewer {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.88);
+            cursor: zoom-out;
+        }
+
+        .image-viewer[hidden] {
+            display: none;
+        }
+
+        .image-viewer img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 8px;
         }
 
         .image-remove-btn {
@@ -150,10 +174,33 @@
             color: #27ae60;
         }
 
+        .payment-success[role="button"] {
+            cursor: pointer;
+        }
+
+        .payment-success[role="button"]:hover,
+        .payment-success[role="button"]:focus-visible {
+            outline: 2px solid rgba(39, 174, 96, 0.35);
+            outline-offset: 2px;
+        }
+
         .payment-failed {
             background-color: #ffebee;
             border-right: 4px solid #e74c3c;
             color: #e74c3c;
+        }
+
+        #table-body tr.payment-image-flash > td {
+            animation: payment-image-row-flash 0.5s ease-in-out 6;
+        }
+
+        @keyframes payment-image-row-flash {
+            0%, 100% {
+                box-shadow: inset 0 0 0 999px rgba(255, 215, 0, 0);
+            }
+            50% {
+                box-shadow: inset 0 0 0 999px rgba(255, 215, 0, 0.5);
+            }
         }
 
         .result-cell {
@@ -257,6 +304,50 @@
 
         .clear-btn:hover {
             background-color: #c0392b;
+        }
+
+        .top-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 12px 16px;
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        .top-btn:hover {
+            background-color: #2980b9;
+        }
+
+        .payment-return-btn {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            z-index: 999;
+            display: flex;
+            width: 52px;
+            height: 52px;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid white;
+            border-radius: 50%;
+            background-color: #3498db;
+            color: white;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+            font-size: 28px;
+            line-height: 1;
+        }
+
+        .payment-return-btn:hover {
+            background-color: #2980b9;
+        }
+
+        .payment-return-btn[hidden] {
+            display: none;
         }
 
         .footer {
@@ -662,6 +753,9 @@
 }
 
         .grand-total {
+            position: sticky;
+            top: 0;
+            z-index: 20;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -671,6 +765,7 @@
             background: #e8f6f3;
             border-right: 5px solid #27ae60;
             border-radius: 8px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
         }
 
         .grand-total-label {
@@ -749,7 +844,7 @@
                 <li>النتيجة تظهر تلقائياً في العمود الأيمن</li>
                 <li>بعد ظهور النتيجة، يضاف صف جديد تلقائياً</li>
                 <li>البرنامج يتعرف على العمليات مثل: <strong>28695-D1760-219=26716</strong></li>
-                <li>عند إضافة الصورة، يقرأ التطبيق الرقم الأكبر خطاً أسفل عبارة 支付成功 تلقائياً</li>
+                <li>عند إضافة الإيصال، يقرأ التطبيق المبلغ المرتبط بعبارات 支付成功 أو 转账金额 أو الرقم فوق 交易成功 تلقائياً</li>
                 <li>يتجاهل الأحرف غير الرقمية (D، RMB، USD، إلخ)</li>
             </ul>
             
@@ -780,6 +875,8 @@
 
         <div class="actions">
             <button class="clear-btn" onclick="clearAllRows()">مسح جميع الصفوف</button>
+            <button type="button" class="top-btn" onclick="scrollToFirstRow()" aria-label="الانتقال إلى أول صف" title="الانتقال إلى أول صف">↑</button>
+            <button type="button" id="payment-return-button" class="payment-return-btn" onclick="returnToPaymentStatusRow()" aria-label="العودة إلى صف تم الدفع" title="العودة إلى صف تم الدفع" hidden>↶</button>
         </div>
 
         <div class="footer">
@@ -817,8 +914,100 @@
 
 
 
+        function findTransferAmountInOcrResult(result) {
+            if (!result) return null;
+
+            const labelPattern = /转\s*[账帐]\s*金\s*[额額]/;
+            const lines = Array.isArray(result.lines) ? result.lines : [];
+            const labelLineIndex = lines.findIndex(line => labelPattern.test(line.text || ''));
+            const fullText = result.text || lines.map(line => line.text || '').join('\n');
+            const fullTextLabelIndex = fullText.search(labelPattern);
+            if (labelLineIndex === -1 && fullTextLabelIndex === -1) return null;
+
+            if (labelLineIndex !== -1) {
+                const labelLine = lines[labelLineIndex];
+                const labelText = labelLine.text || '';
+                const labelMatch = labelText.match(labelPattern);
+                if (labelMatch) {
+                    const amountAfterLabel = extractTransferAmountFromText(
+                        labelText.slice(labelText.indexOf(labelMatch[0]) + labelMatch[0].length)
+                    );
+                    if (amountAfterLabel !== null) return amountAfterLabel;
+                }
+
+                const labelBox = labelLine.bbox;
+                if (labelBox && Number.isFinite(labelBox.x1) && Number.isFinite(labelBox.y0) && Number.isFinite(labelBox.y1)) {
+                    const labelCenter = (labelBox.y0 + labelBox.y1) / 2;
+                    const labelHeight = Math.max(1, labelBox.y1 - labelBox.y0);
+                    const rightOfLabel = lines
+                        .flatMap(line => (line.words || []).map(word => ({ word, line })))
+                        .filter(({ word, line }) => {
+                            if (line === labelLine || labelPattern.test(line.text || '') || !word.bbox) return false;
+                            const box = word.bbox;
+                            if (![box.x0, box.x1, box.y0, box.y1].every(Number.isFinite)) return false;
+                            const wordCenter = (box.y0 + box.y1) / 2;
+                            return box.x0 >= labelBox.x1 - labelHeight &&
+                                Math.abs(wordCenter - labelCenter) <= Math.max(24, labelHeight * 1.5);
+                        })
+                        .sort((a, b) => a.word.bbox.x0 - b.word.bbox.x0);
+                    const sameRowText = rightOfLabel.map(({ word }) => word.text || '').join(' ');
+                    const sameRowAmount = extractTransferAmountFromText(sameRowText);
+                    if (sameRowAmount !== null) return sameRowAmount;
+
+                    const sameRowLine = lines
+                        .filter(line => line !== labelLine && !labelPattern.test(line.text || '') && line.bbox &&
+                            Number.isFinite(line.bbox.x0) && Number.isFinite(line.bbox.x1) &&
+                            Number.isFinite(line.bbox.y0) && Number.isFinite(line.bbox.y1))
+                        .map(line => ({
+                            text: line.text || '',
+                            distance: Math.abs((line.bbox.y0 + line.bbox.y1) / 2 - labelCenter),
+                            isRight: line.bbox.x0 >= labelBox.x1 - labelHeight
+                        }))
+                        .filter(line => line.isRight && line.distance <= Math.max(24, labelHeight * 1.5))
+                        .sort((a, b) => a.distance - b.distance);
+                    for (const candidate of sameRowLine) {
+                        const amount = extractTransferAmountFromText(candidate.text);
+                        if (amount !== null) return amount;
+                    }
+                }
+
+                for (const line of lines.slice(labelLineIndex + 1, labelLineIndex + 4)) {
+                    const amount = extractTransferAmountFromText(line.text || '');
+                    if (amount !== null) return amount;
+                }
+            }
+
+            const fullTextLabel = fullText.slice(fullTextLabelIndex).match(labelPattern);
+            const textAfterLabel = fullText.slice(fullTextLabelIndex + fullTextLabel[0].length);
+            const amountAfterLabel = extractTransferAmountFromText(textAfterLabel);
+            if (amountAfterLabel !== null) return amountAfterLabel;
+
+            if (labelLineIndex !== -1) {
+                for (const line of lines.slice(labelLineIndex + 1, labelLineIndex + 4)) {
+                    const amount = extractTransferAmountFromText(line.text || '');
+                    if (amount !== null) return amount;
+                }
+            }
+
+            return null;
+        }
+
         function findAmountInOcrResult(result) {
             if (!result) return null;
+
+            const transferAmount = findTransferAmountInOcrResult(result);
+            if (transferAmount !== null) return transferAmount;
+            if (/转账金额|转帐金额|转账金額/.test(result.text || '') ||
+                (Array.isArray(result.lines) && result.lines.some(line => /转账金额|转帐金额|转账金額/.test(line.text || '')))) {
+                return null;
+            }
+
+            const transactionAmount = findAmountAboveTransactionSuccess(result);
+            if (transactionAmount !== null) return transactionAmount;
+            if (/交易\s*成功/.test(result.text || '') ||
+                (Array.isArray(result.lines) && result.lines.some(line => /交易\s*成功/.test(line.text || '')))) {
+                return null;
+            }
 
             const successPattern = /支付\s*成功|付款\s*成功|支付完成|交易成功|已支付/i;
             const ocrLines = Array.isArray(result.lines) ? result.lines : [];
@@ -867,6 +1056,119 @@
             const yen = extractYenNumberFromText(text);
             if (yen !== null) return yen;
             return extractNumberFromText(text);
+        }
+
+        function parseTransactionReceiptAmount(text) {
+            if (!text) return null;
+            const normalized = text
+                .replace(/[Oo]/g, '0')
+                .replace(/[Il|]/g, '1')
+                .replace(/\uFF0E/g, '.')
+                .replace(/[，٬]/g, ',')
+                .replace(/[−－–—﹣]/g, '-')
+                .replace(/\s+/g, '');
+            const decimalAmounts = normalized.match(/-?\d[\d,]*\.\d{2}/g) || [];
+            for (const candidate of decimalAmounts) {
+                const amount = Math.abs(Number(candidate.replace(/,/g, '')));
+                if (Number.isFinite(amount) && amount > 0) return amount;
+            }
+            return null;
+        }
+
+        function findAmountAboveTransactionSuccess(result) {
+            if (!result) return null;
+
+            const successPattern = /交易\s*成功/;
+            const lines = Array.isArray(result.lines) ? result.lines : [];
+            const successIndex = lines.findIndex(line => successPattern.test(line.text || ''));
+            if (successIndex !== -1) {
+                const successLine = lines[successIndex];
+                const labelPosition = (successLine.text || '').search(successPattern);
+                const sameLineAmount = parseTransactionReceiptAmount((successLine.text || '').slice(0, labelPosition));
+                if (sameLineAmount !== null) return sameLineAmount;
+
+                const successTop = successLine.bbox && Number.isFinite(successLine.bbox.y0)
+                    ? successLine.bbox.y0
+                    : null;
+                const successHeight = successLine.bbox &&
+                    Number.isFinite(successLine.bbox.y0) && Number.isFinite(successLine.bbox.y1)
+                    ? Math.max(1, successLine.bbox.y1 - successLine.bbox.y0)
+                    : null;
+                const successCenter = successLine.bbox &&
+                    Number.isFinite(successLine.bbox.y0) && Number.isFinite(successLine.bbox.y1)
+                    ? (successLine.bbox.y0 + successLine.bbox.y1) / 2
+                    : null;
+                const candidates = lines
+                    .map((line, index) => {
+                        if (line === successLine) return null;
+                        const amount = parseTransactionReceiptAmount(line.text || '');
+                        if (amount === null) return null;
+
+                        const box = line.bbox;
+                        const bottom = box && Number.isFinite(box.y1) ? box.y1 : null;
+                        const center = box && Number.isFinite(box.y0) && Number.isFinite(box.y1)
+                            ? (box.y0 + box.y1) / 2
+                            : null;
+                        if (successCenter !== null && center !== null && center >= successCenter) return null;
+                        if (successTop !== null && bottom !== null && bottom > successTop + (successHeight || 1)) return null;
+                        if ((successCenter === null || center === null) && index >= successIndex) return null;
+                        const distance = successCenter !== null && center !== null
+                            ? successCenter - center
+                            : successIndex - index;
+                        if (successHeight !== null && distance > Math.max(successHeight * 8, 240)) return null;
+                        return { amount, distance };
+                    })
+                    .filter(candidate => candidate !== null)
+                    .sort((a, b) => a.distance - b.distance);
+                if (candidates.length) return candidates[0].amount;
+            }
+
+            const textLines = (result.text || lines.map(line => line.text || '').join('\n'))
+                .split(/\r?\n/)
+                .filter(line => line.trim());
+            const textSuccessIndex = textLines.findIndex(line => successPattern.test(line));
+            if (textSuccessIndex !== -1) {
+                const successLine = textLines[textSuccessIndex];
+                const successPosition = successLine.search(successPattern);
+                const sameLineAmount = parseTransactionReceiptAmount(successLine.slice(0, successPosition));
+                if (sameLineAmount !== null) return sameLineAmount;
+
+                for (let index = textSuccessIndex - 1; index >= Math.max(0, textSuccessIndex - 10); index--) {
+                    const amount = parseTransactionReceiptAmount(textLines[index]);
+                    if (amount !== null) return amount;
+                }
+            }
+
+            const allText = result.text || lines.map(line => line.text || '').join('\n');
+            const successPosition = allText.search(successPattern);
+            if (successPosition !== -1) {
+                const precedingText = allText.slice(Math.max(0, successPosition - 120), successPosition);
+                const precedingAmounts = precedingText.match(/-?\s*\d[\d,\s]*\.\s*\d{2}/g) || [];
+                for (let index = precedingAmounts.length - 1; index >= 0; index--) {
+                    const amount = parseTransactionReceiptAmount(precedingAmounts[index]);
+                    if (amount !== null) return amount;
+                }
+            }
+
+            return null;
+        }
+
+        function extractTransferAmountFromText(text) {
+            if (!text) return null;
+            const normalized = text
+                .replace(/[Oo]/g, '0')
+                .replace(/[Il|]/g, '1')
+                .replace(/\uFF0E/g, '.')
+                .replace(/[，٬]/g, ',')
+                .replace(/\s+/g, '');
+            const currencyMatch = normalized.match(/(?:人民币\s*元?|RMB|CNY|[¥￥]|元)\s*[:：]?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
+            const amountText = currencyMatch
+                ? currencyMatch[1]
+                : (normalized.match(/\d[\d,]*\.\d{2}\b/) || [])[0];
+            if (!amountText) return null;
+
+            const amount = Number(amountText.replace(/,/g, ''));
+            return Number.isFinite(amount) && amount > 0 ? amount : null;
         }
 
         function findLargestAmountInOcrResult(result) {
@@ -992,6 +1294,55 @@
                 return crop;
             }
 
+            function cropTransactionAmountRegion(source, successLine) {
+                if (!source || !successLine || !successLine.bbox) return null;
+
+                const width = source.naturalWidth || source.width;
+                const height = source.naturalHeight || source.height;
+                const box = successLine.bbox;
+                const successTop = Number.isFinite(box.y0) ? box.y0 : null;
+                const successHeight = Number.isFinite(box.y0) && Number.isFinite(box.y1)
+                    ? Math.max(1, box.y1 - box.y0)
+                    : 1;
+                if (!width || !height || successTop === null) return null;
+
+                const top = Math.max(0, Math.round(successTop - Math.max(successHeight * 8, height * 0.1)));
+                const bottom = Math.min(height, Math.round(successTop + successHeight * 0.25));
+                if (bottom <= top) return null;
+
+                const crop = document.createElement('canvas');
+                const scale = Math.min(4, Math.max(2, 1400 / Math.max(width, bottom - top)));
+                crop.width = Math.max(100, Math.round(width * scale));
+                crop.height = Math.max(50, Math.round((bottom - top) * scale));
+                const ctx = crop.getContext('2d');
+                if (!ctx) return null;
+                ctx.drawImage(source, 0, top, width, bottom - top, 0, 0, crop.width, crop.height);
+                return crop;
+            }
+
+            function cropLabeledAmountRegion(source, labelLine) {
+                if (!source || !labelLine || !labelLine.bbox) return null;
+
+                const width = source.naturalWidth || source.width;
+                const height = source.naturalHeight || source.height;
+                const box = labelLine.bbox;
+                const y0 = Number.isFinite(box.y0) ? box.y0 : null;
+                const y1 = Number.isFinite(box.y1) ? box.y1 : null;
+                if (!width || !height || y0 === null || y1 === null) return null;
+
+                const rowHeight = Math.max(1, y1 - y0);
+                const top = Math.max(0, Math.round(y0 - rowHeight));
+                const bottom = Math.min(height, Math.round(y1 + rowHeight));
+                const crop = document.createElement('canvas');
+                const scale = Math.min(4, Math.max(2, 1400 / Math.max(width, bottom - top)));
+                crop.width = Math.max(100, Math.round(width * scale));
+                crop.height = Math.max(50, Math.round((bottom - top) * scale));
+                const ctx = crop.getContext('2d');
+                if (!ctx) return null;
+                ctx.drawImage(source, 0, top, width, bottom - top, 0, 0, crop.width, crop.height);
+                return crop;
+            }
+
             function cropTopAmountRegion(source) {
                 const width = source.naturalWidth || source.width;
                 const height = source.naturalHeight || source.height;
@@ -1009,21 +1360,70 @@
                 return crop;
             }
 
+            function cropTransactionReceiptHeaderRegion(source) {
+                const width = source.naturalWidth || source.width;
+                const height = source.naturalHeight || source.height;
+                if (!width || !height) return null;
+
+                const top = Math.round(height * 0.17);
+                const bottom = Math.min(height, Math.round(height * 0.32));
+                const crop = document.createElement('canvas');
+                const scale = Math.min(4, Math.max(2, 1400 / Math.max(width, bottom - top)));
+                crop.width = Math.max(100, Math.round(width * scale));
+                crop.height = Math.max(50, Math.round((bottom - top) * scale));
+                const ctx = crop.getContext('2d');
+                if (!ctx) return null;
+                ctx.drawImage(source, 0, top, width, bottom - top, 0, 0, crop.width, crop.height);
+                return crop;
+            }
+
             function recognizeFocusedAmount(source, result) {
                 if (!result) return Promise.resolve(null);
 
+                const transferPattern = /转账金额|转帐金额|转账金額/;
+                const transferLine = (result.lines || []).find(line => transferPattern.test(line.text || ''));
+                const transferAmount = findTransferAmountInOcrResult(result);
+                if (transferAmount !== null) return Promise.resolve(transferAmount);
+                if (!transferLine && transferPattern.test(result.text || '')) {
+                    return Promise.resolve(null);
+                }
+
                 const successPattern = /支付\s*成功|付款\s*成功|支付完成|交易成功|已支付/i;
                 const successLine = (result.lines || []).find(line => successPattern.test(line.text || ''));
-                const crop = successLine
+                const transactionSuccessLine = (result.lines || []).find(line => /交易\s*成功/.test(line.text || ''));
+                if (transactionSuccessLine) {
+                    const transactionAmount = findAmountAboveTransactionSuccess(result);
+                    if (transactionAmount !== null) return Promise.resolve(transactionAmount);
+                }
+                if (successLine) {
+                    const recognizedAmount = findAmountInOcrResult(result);
+                    if (recognizedAmount !== null) return Promise.resolve(recognizedAmount);
+                }
+
+                const crop = transferLine
+                    ? cropLabeledAmountRegion(source, transferLine)
+                    : transactionSuccessLine
+                    ? cropTransactionAmountRegion(source, transactionSuccessLine)
+                    : successLine
                     ? cropAmountRegion(source, successLine)
                     : cropTopAmountRegion(source);
-                if (!crop) return Promise.resolve(successLine ? findAmountInOcrResult(result) : null);
+                if (!crop) return Promise.resolve(
+                    transferLine || successLine ? findAmountInOcrResult(result) : null
+                );
 
                 return runTesseractOnSource(crop).then(cropResult => {
+                    if (transferLine) {
+                        const labeledAmount = findTransferAmountInOcrResult(cropResult);
+                        if (labeledAmount !== null) return labeledAmount;
+                        return findLargestAmountInOcrResult(cropResult);
+                    }
+                    if (transactionSuccessLine) {
+                        return findLargestAmountInOcrResult(cropResult);
+                    }
                     const focusedAmount = findLargestAmountInOcrResult(cropResult);
                     return focusedAmount !== null
                         ? focusedAmount
-                        : (successLine ? findAmountInOcrResult(result) : null);
+                        : (transferLine || successLine ? findAmountInOcrResult(result) : null);
                 });
             }
 
@@ -1040,8 +1440,23 @@
                         runTesseractOnSource(canvas)
                             .then(result => recognizeFocusedAmount(canvas, result))
                             .then(fallbackAmount => {
-                                if (fallbackAmount !== null) doUpdate(fallbackAmount);
-                                else onError();
+                                if (fallbackAmount !== null) {
+                                    doUpdate(fallbackAmount);
+                                    return;
+                                }
+
+                                const receiptCrop = cropTransactionReceiptHeaderRegion(img);
+                                if (!receiptCrop) {
+                                    onError();
+                                    return;
+                                }
+
+                                runTesseractOnSource(receiptCrop).then(result => {
+                                    const amount = findAmountAboveTransactionSuccess(result) ??
+                                        findLargestAmountInOcrResult(result);
+                                    if (amount !== null) doUpdate(amount);
+                                    else onError();
+                                }).catch(onError);
                             })
                             .catch(onError);
                     }).catch(onError);
@@ -1183,7 +1598,7 @@
 
             previewContainer.innerHTML = `
                 <div style="font-size: 12px; color: #7f8c8d; margin-bottom: 5px; text-align: center;">الصف #${rowNumber}</div>
-                <img src="${src}" class="image-preview" alt="صورة">
+                <img src="${src}" class="image-preview" alt="صورة" role="button" tabindex="0" aria-label="اضغط لتكبير صورة الإيصال" onclick="event.stopPropagation(); showImageViewer(this)" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showImageViewer(this); }">
                 <div style="margin-top: 8px; font-size: 12px; color: #2c3e50; text-align: center;">
                     <strong>المبلغ المقروء:</strong><br>
                     <span id="amount-display-${rowId}" style="color: #3498db; font-weight: bold;">${amountDisplay}</span>
@@ -1195,6 +1610,53 @@
             if (placeholder) {
                 placeholder.classList.add('hidden');
             }
+        }
+
+        function showImageViewer(previewImage) {
+            if (!previewImage || !previewImage.src) return;
+
+            let viewer = document.getElementById('image-viewer');
+            if (!viewer) {
+                viewer = document.createElement('div');
+                viewer.id = 'image-viewer';
+                viewer.className = 'image-viewer';
+                viewer.setAttribute('role', 'dialog');
+                viewer.setAttribute('aria-modal', 'true');
+                viewer.setAttribute('aria-label', 'صورة الإيصال المكبرة');
+                viewer.hidden = true;
+
+                const enlargedImage = document.createElement('img');
+                enlargedImage.alt = 'صورة الإيصال المكبرة';
+                viewer.appendChild(enlargedImage);
+                viewer.addEventListener('click', closeImageViewer);
+                document.body.appendChild(viewer);
+            }
+
+            const enlargedImage = viewer.querySelector('img');
+            enlargedImage.src = previewImage.src;
+            enlargedImage.onclick = event => {
+                event.stopPropagation();
+                closeImageViewer();
+            };
+            viewer._previewImage = previewImage;
+            viewer.hidden = false;
+            document.addEventListener('keydown', handleImageViewerKeydown);
+        }
+
+        function closeImageViewer() {
+            const viewer = document.getElementById('image-viewer');
+            if (!viewer || viewer.hidden) return;
+
+            const previewImage = viewer._previewImage;
+            viewer.hidden = true;
+            viewer.querySelector('img').removeAttribute('src');
+            viewer._previewImage = null;
+            document.removeEventListener('keydown', handleImageViewerKeydown);
+            if (previewImage && previewImage.isConnected) previewImage.focus();
+        }
+
+        function handleImageViewerKeydown(event) {
+            if (event.key === 'Escape') closeImageViewer();
         }
 
 
@@ -1237,7 +1699,56 @@
             }
         }
 
-            function updatePaymentStatus(rowId) {
+        const paymentRowFlashTimers = new WeakMap();
+        let paymentStatusReturnRowId = null;
+
+        function navigateToPaymentImage(imageRowId, returnRowId) {
+            const imageRow = document.getElementById(imageRowId);
+            if (!imageRow) return;
+
+            paymentStatusReturnRowId = returnRowId;
+            const returnButton = document.getElementById('payment-return-button');
+            if (returnButton) returnButton.hidden = false;
+
+            const existingTimer = paymentRowFlashTimers.get(imageRow);
+            if (existingTimer) clearTimeout(existingTimer);
+
+            imageRow.classList.remove('payment-image-flash');
+            void imageRow.offsetWidth;
+            imageRow.classList.add('payment-image-flash');
+            const imageCell = imageRow.querySelector('.image-cell');
+            (imageCell || imageRow).scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+
+            const timer = setTimeout(() => {
+                imageRow.classList.remove('payment-image-flash');
+                paymentRowFlashTimers.delete(imageRow);
+            }, 3000);
+            paymentRowFlashTimers.set(imageRow, timer);
+        }
+
+        function returnToPaymentStatusRow() {
+            const returnRow = document.getElementById(paymentStatusReturnRowId);
+            if (!returnRow) {
+                paymentStatusReturnRowId = null;
+                const returnButton = document.getElementById('payment-return-button');
+                if (returnButton) returnButton.hidden = true;
+                return;
+            }
+
+            const statusDiv = returnRow.querySelector('.payment-status');
+            (statusDiv || returnRow).scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            paymentStatusReturnRowId = null;
+            const returnButton = document.getElementById('payment-return-button');
+            if (returnButton) returnButton.hidden = true;
+        }
+
+        function scrollToFirstRow() {
+            const firstRow = document.querySelector('#table-body tr');
+            const target = document.querySelector('#calculation-table thead tr') || firstRow;
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+        }
+
+        function updatePaymentStatus(rowId) {
             const row = document.getElementById(rowId);
             const statusDiv = document.getElementById(`payment-status-${rowId}`);
             const previewContainer = document.getElementById(`image-preview-${rowId}`);
@@ -1247,6 +1758,12 @@
 
             if (claimedResults.length === 0) {
                 statusDiv.style.display = 'none';
+                statusDiv.removeAttribute('role');
+                statusDiv.removeAttribute('tabindex');
+                statusDiv.removeAttribute('aria-label');
+                delete statusDiv.dataset.paymentImageRowId;
+                statusDiv.onclick = null;
+                statusDiv.onkeydown = null;
                 return;
             }
 
@@ -1254,12 +1771,14 @@
             const allRows = document.querySelectorAll('#table-body tr');
             let matchingPaymentAmount = null;
             let matchingImageRowNumber = null;
+            let matchingImageRowId = null;
 
             for (const otherRow of allRows) {
                 const paymentAmount = parseFloat(otherRow.dataset.paymentAmount || '');
                 if (!isNaN(paymentAmount) && claimedResults.some(num => Math.abs(num - paymentAmount) < 0.01)) {
                     matchingPaymentAmount = paymentAmount;
                     matchingImageRowNumber = otherRow.dataset.rowNumber || null;
+                    matchingImageRowId = otherRow.id;
                     break;
                 }
             }
@@ -1269,9 +1788,28 @@
             if (isPaid) {
                 statusDiv.className = 'payment-status payment-success';
                 statusDiv.textContent = matchingImageRowNumber ? `✓ تم الدفع (من صورة الصف #${matchingImageRowNumber})` : '✓ تم الدفع';
+                statusDiv.dataset.paymentImageRowId = matchingImageRowId;
+                statusDiv.setAttribute('role', 'button');
+                statusDiv.setAttribute('tabindex', '0');
+                statusDiv.setAttribute('aria-label', 'الانتقال إلى صورة الدفع');
+                statusDiv.title = 'اضغط للانتقال إلى صورة الدفع';
+                statusDiv.onclick = () => navigateToPaymentImage(statusDiv.dataset.paymentImageRowId, rowId);
+                statusDiv.onkeydown = event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        navigateToPaymentImage(statusDiv.dataset.paymentImageRowId, rowId);
+                    }
+                };
             } else {
                 statusDiv.className = 'payment-status payment-failed';
                 statusDiv.textContent = '✗ لم يتم الدفع';
+                statusDiv.removeAttribute('role');
+                statusDiv.removeAttribute('tabindex');
+                statusDiv.removeAttribute('aria-label');
+                delete statusDiv.dataset.paymentImageRowId;
+                statusDiv.title = '';
+                statusDiv.onclick = null;
+                statusDiv.onkeydown = null;
             }
 
             // تحديث عرض الرقم المقروء في معاينة الصورة
@@ -1689,6 +2227,9 @@ function findCalculationsInText(text) {
             const tableBody = document.getElementById('table-body');
             tableBody.innerHTML = '';
             rowCount = 0;
+            paymentStatusReturnRowId = null;
+            const returnButton = document.getElementById('payment-return-button');
+            if (returnButton) returnButton.hidden = true;
 
             // إضافة صف فارغ جديد باستخدام الدالة المتجاوبة
             addResponsiveTableRow(true);
@@ -1700,6 +2241,11 @@ function findCalculationsInText(text) {
         }
 
         function deleteTableRow(rowId) {
+            if (paymentStatusReturnRowId === rowId) {
+                paymentStatusReturnRowId = null;
+                const returnButton = document.getElementById('payment-return-button');
+                if (returnButton) returnButton.hidden = true;
+            }
             document.getElementById(rowId)?.remove();
             if (!document.querySelector('#table-body tr')) {
                 addResponsiveTableRow(true);
@@ -1708,7 +2254,7 @@ function findCalculationsInText(text) {
             updateGrandTotal();
         }
 
-        function addTableRow(isEmpty = true) {
+        function addTableRow(isEmpty = true, shouldScroll = true) {
             const rowId = `row-${++rowCount}`;
             const rowClass = isEmpty ? 'empty-row' : '';
             const rowHTML = `
@@ -1735,6 +2281,11 @@ function findCalculationsInText(text) {
                 </tr>`;
             document.getElementById('table-body').insertAdjacentHTML('beforeend', rowHTML);
             updateGrandTotal();
+            if (shouldScroll) {
+                requestAnimationFrame(() => {
+                    document.getElementById(rowId)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                });
+            }
             return rowId;
         }
 
@@ -1753,8 +2304,8 @@ window.addEventListener('DOMContentLoaded', function() {
     loadInstructionsState();
     
     // إضافة صفوف فارغة
-    addResponsiveTableRow(true);
-    addResponsiveTableRow(true);
+    addResponsiveTableRow(true, false);
+    addResponsiveTableRow(true, false);
     
     // ضبط تخطيط الجدول أول مرة
     adjustTableLayout();
@@ -1878,13 +2429,16 @@ window.addEventListener('DOMContentLoaded', function() {
         }
 
         // دالة لإضافة صف جديد مع مراعاة حجم الشاشة
-        function addResponsiveTableRow(isEmpty = true) {
-            const rowId = addTableRow(isEmpty);
+        function addResponsiveTableRow(isEmpty = true, shouldScroll = true) {
+            const rowId = addTableRow(isEmpty, false);
 
             // ضبط خصائص الصف الجديد حسب حجم الشاشة
             setTimeout(() => {
                 adjustTableLayout();
                 updateTableColumns();
+                if (shouldScroll) {
+                    document.getElementById(rowId)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                }
             }, 100);
 
             return rowId;
