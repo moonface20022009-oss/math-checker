@@ -1009,6 +1009,11 @@
                 return null;
             }
 
+            const yenAmount = extractYenNumberFromText(result.text || (Array.isArray(result.lines)
+                ? result.lines.map(line => line.text || '').join('\n')
+                : ''));
+            if (yenAmount !== null) return yenAmount;
+
             const successPattern = /支付\s*成功|付款\s*成功|支付完成|交易成功|已支付/i;
             const ocrLines = Array.isArray(result.lines) ? result.lines : [];
             const successIndex = ocrLines.findIndex(line => successPattern.test(line.text || ''));
@@ -1395,6 +1400,11 @@
                     const transactionAmount = findAmountAboveTransactionSuccess(result);
                     if (transactionAmount !== null) return Promise.resolve(transactionAmount);
                 }
+                const yenAmount = extractYenNumberFromText(result.text || (result.lines || [])
+                    .map(line => line.text || '')
+                    .join('\n'));
+                if (yenAmount !== null) return Promise.resolve(yenAmount);
+
                 if (successLine) {
                     const recognizedAmount = findAmountInOcrResult(result);
                     if (recognizedAmount !== null) return Promise.resolve(recognizedAmount);
